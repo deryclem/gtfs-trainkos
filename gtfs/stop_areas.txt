@@ -1,0 +1,7 @@
+area_id,stop_id
+BAR,BAR
+DRE,DRE
+FKO,FKO
+KLI,KLI
+PEJ,PEJ
+PRI,PRI

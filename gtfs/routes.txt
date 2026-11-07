@@ -1,0 +1,2 @@
+route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color,route_desc,route_url,route_sort_order
+PEJ,TRAINKOS,Pejë,Prishtinë – Pejë,2,1F2A44,FFFFFF,Prishtinë – Fushë Kosovë – Drenas – Klinë – Pejë,https://www.trainkos.com/sherbimet/transporti-i-udhetareve/orari-i-trenave/,1

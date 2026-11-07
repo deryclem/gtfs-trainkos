@@ -1,0 +1,7 @@
+area_id,area_name
+BAR,Bardh
+DRE,Drenas
+FKO,Fushë Kosovë
+KLI,Klinë
+PEJ,Pejë
+PRI,Prishtinë

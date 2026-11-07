@@ -1,0 +1,3 @@
+attribution_id,agency_id,organization_name,is_producer,is_operator,is_authority,attribution_url
+attr_trainkos,TRAINKOS,Trainkos Sh.A.,0,1,0,https://www.trainkos.com
+attr_osm,,OpenStreetMap contributors,1,0,0,https://www.openstreetmap.org/copyright

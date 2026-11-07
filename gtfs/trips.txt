@@ -1,0 +1,5 @@
+route_id,service_id,trip_id,trip_headsign,trip_short_name,direction_id
+PEJ,daily,T4201,Pejë,TL 4201,0
+PEJ,daily,T761,Pejë,IC 761,0
+PEJ,daily,T760,Prishtinë,IC 760,1
+PEJ,daily,T4200,Prishtinë,TL 4200,1

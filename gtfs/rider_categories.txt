@@ -1,0 +1,5 @@
+rider_category_id,rider_category_name,is_default_fare_category,eligibility_url
+ADULT,Udhëtar i rritur,1,
+JOURNALIST_20,Gazetar në vizitë zyrtare (zbritje 20%),0,https://www.trainkos.com/sherbimet/transporti-i-udhetareve/beneficionet/
+DISCOUNT_50,"Nxënës, student, i moshuar mbi 65 vjeç, person me aftësi të kufizuara (zbritje 50%)",0,https://www.trainkos.com/sherbimet/transporti-i-udhetareve/beneficionet/
+FREE,"Udhëtim pa pagesë (veteranë të UÇK-së, familjarë të dëshmorëve, FSK, fëmijë nën 4 vjeç, punëtorë të Trainkos)",0,https://www.trainkos.com/sherbimet/transporti-i-udhetareve/beneficionet/

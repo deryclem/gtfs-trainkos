@@ -1,0 +1,61 @@
+fare_product_id,fare_product_name,rider_category_id,fare_media_id,amount,currency
+BAR-FKO,Bardh – Fushë Kosovë,ADULT,paper,0.30,EUR
+BAR-FKO,Bardh – Fushë Kosovë,JOURNALIST_20,paper,0.24,EUR
+BAR-FKO,Bardh – Fushë Kosovë,DISCOUNT_50,paper,0.15,EUR
+BAR-FKO,Bardh – Fushë Kosovë,FREE,paper,0.00,EUR
+BAR-PRI,Bardh – Prishtinë,ADULT,paper,0.60,EUR
+BAR-PRI,Bardh – Prishtinë,JOURNALIST_20,paper,0.48,EUR
+BAR-PRI,Bardh – Prishtinë,DISCOUNT_50,paper,0.30,EUR
+BAR-PRI,Bardh – Prishtinë,FREE,paper,0.00,EUR
+DRE-BAR,Drenas – Bardh,ADULT,paper,0.60,EUR
+DRE-BAR,Drenas – Bardh,JOURNALIST_20,paper,0.48,EUR
+DRE-BAR,Drenas – Bardh,DISCOUNT_50,paper,0.30,EUR
+DRE-BAR,Drenas – Bardh,FREE,paper,0.00,EUR
+DRE-FKO,Drenas – Fushë Kosovë,ADULT,paper,0.80,EUR
+DRE-FKO,Drenas – Fushë Kosovë,JOURNALIST_20,paper,0.64,EUR
+DRE-FKO,Drenas – Fushë Kosovë,DISCOUNT_50,paper,0.40,EUR
+DRE-FKO,Drenas – Fushë Kosovë,FREE,paper,0.00,EUR
+DRE-PRI,Drenas – Prishtinë,ADULT,paper,1.20,EUR
+DRE-PRI,Drenas – Prishtinë,JOURNALIST_20,paper,0.96,EUR
+DRE-PRI,Drenas – Prishtinë,DISCOUNT_50,paper,0.60,EUR
+DRE-PRI,Drenas – Prishtinë,FREE,paper,0.00,EUR
+FKO-PRI,Fushë Kosovë – Prishtinë,ADULT,paper,0.30,EUR
+FKO-PRI,Fushë Kosovë – Prishtinë,JOURNALIST_20,paper,0.24,EUR
+FKO-PRI,Fushë Kosovë – Prishtinë,DISCOUNT_50,paper,0.15,EUR
+FKO-PRI,Fushë Kosovë – Prishtinë,FREE,paper,0.00,EUR
+KLI-BAR,Klinë – Bardh,ADULT,paper,1.80,EUR
+KLI-BAR,Klinë – Bardh,JOURNALIST_20,paper,1.44,EUR
+KLI-BAR,Klinë – Bardh,DISCOUNT_50,paper,0.90,EUR
+KLI-BAR,Klinë – Bardh,FREE,paper,0.00,EUR
+KLI-DRE,Klinë – Drenas,ADULT,paper,1.20,EUR
+KLI-DRE,Klinë – Drenas,JOURNALIST_20,paper,0.96,EUR
+KLI-DRE,Klinë – Drenas,DISCOUNT_50,paper,0.60,EUR
+KLI-DRE,Klinë – Drenas,FREE,paper,0.00,EUR
+KLI-FKO,Klinë – Fushë Kosovë,ADULT,paper,1.80,EUR
+KLI-FKO,Klinë – Fushë Kosovë,JOURNALIST_20,paper,1.44,EUR
+KLI-FKO,Klinë – Fushë Kosovë,DISCOUNT_50,paper,0.90,EUR
+KLI-FKO,Klinë – Fushë Kosovë,FREE,paper,0.00,EUR
+KLI-PRI,Klinë – Prishtinë,ADULT,paper,2.20,EUR
+KLI-PRI,Klinë – Prishtinë,JOURNALIST_20,paper,1.76,EUR
+KLI-PRI,Klinë – Prishtinë,DISCOUNT_50,paper,1.10,EUR
+KLI-PRI,Klinë – Prishtinë,FREE,paper,0.00,EUR
+PEJ-BAR,Pejë – Bardh,ADULT,paper,2.50,EUR
+PEJ-BAR,Pejë – Bardh,JOURNALIST_20,paper,2.00,EUR
+PEJ-BAR,Pejë – Bardh,DISCOUNT_50,paper,1.25,EUR
+PEJ-BAR,Pejë – Bardh,FREE,paper,0.00,EUR
+PEJ-DRE,Pejë – Drenas,ADULT,paper,2.20,EUR
+PEJ-DRE,Pejë – Drenas,JOURNALIST_20,paper,1.76,EUR
+PEJ-DRE,Pejë – Drenas,DISCOUNT_50,paper,1.10,EUR
+PEJ-DRE,Pejë – Drenas,FREE,paper,0.00,EUR
+PEJ-FKO,Pejë – Fushë Kosovë,ADULT,paper,2.80,EUR
+PEJ-FKO,Pejë – Fushë Kosovë,JOURNALIST_20,paper,2.24,EUR
+PEJ-FKO,Pejë – Fushë Kosovë,DISCOUNT_50,paper,1.40,EUR
+PEJ-FKO,Pejë – Fushë Kosovë,FREE,paper,0.00,EUR
+PEJ-KLI,Pejë – Klinë,ADULT,paper,0.80,EUR
+PEJ-KLI,Pejë – Klinë,JOURNALIST_20,paper,0.64,EUR
+PEJ-KLI,Pejë – Klinë,DISCOUNT_50,paper,0.40,EUR
+PEJ-KLI,Pejë – Klinë,FREE,paper,0.00,EUR
+PEJ-PRI,Pejë – Prishtinë,ADULT,paper,3.00,EUR
+PEJ-PRI,Pejë – Prishtinë,JOURNALIST_20,paper,2.40,EUR
+PEJ-PRI,Pejë – Prishtinë,DISCOUNT_50,paper,1.50,EUR
+PEJ-PRI,Pejë – Prishtinë,FREE,paper,0.00,EUR

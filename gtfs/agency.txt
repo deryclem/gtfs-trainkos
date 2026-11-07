@@ -1,0 +1,2 @@
+agency_id,agency_name,agency_url,agency_timezone,agency_lang,agency_phone,agency_fare_url,agency_email
+TRAINKOS,Trainkos Sh.A.,https://www.trainkos.com,Europe/Belgrade,sq,+383 38 606 839,https://www.trainkos.com/sherbimet/transporti-i-udhetareve/cmimet-e-biletave/,marketing@trainkos.com
