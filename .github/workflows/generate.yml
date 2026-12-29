@@ -1,0 +1,70 @@
+name: Generate GTFS
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      PFAEDLE_REF: 1643df1e5955f6d9219083e827ba6f856f718426
+      VALIDATOR_VERSION: "8.0.1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Cache pfaedle
+        id: cache-pfaedle
+        uses: actions/cache@v4
+        with:
+          path: ~/pfaedle-dist
+          key: pfaedle-${{ runner.os }}-${{ env.PFAEDLE_REF }}
+
+      - name: Build pfaedle
+        if: steps.cache-pfaedle.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake libzip-dev zlib1g-dev libbz2-dev
+          git clone https://github.com/ad-freiburg/pfaedle.git /tmp/pfaedle
+          cd /tmp/pfaedle
+          git checkout "$PFAEDLE_REF"
+          git submodule update --init --recursive
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+          mkdir -p ~/pfaedle-dist
+          cp build/pfaedle pfaedle.cfg ~/pfaedle-dist/
+
+      - name: Generate GTFS feed
+        run: python3 generate.py
+
+      - name: Add shapes
+        run: |
+          export PFAEDLE="$HOME/pfaedle-dist/pfaedle" PFAEDLE_CFG="$HOME/pfaedle-dist/pfaedle.cfg"
+          ./shapes.sh
+
+      - name: Validate
+        run: |
+          curl -fsSL --retry 3 -o /tmp/validator.jar \
+            "https://github.com/MobilityData/gtfs-validator/releases/download/v${VALIDATOR_VERSION}/gtfs-validator-${VALIDATOR_VERSION}-cli.jar"
+          java -jar /tmp/validator.jar -i gtfs-trainkos.zip -o /tmp/validation
+          python3 - <<'PY'
+          import json, sys
+          notices = json.load(open("/tmp/validation/report.json"))["notices"]
+          for n in notices:
+              print(n["severity"], n["code"], n["totalNotices"])
+          sys.exit(any(n["severity"] == "ERROR" for n in notices))
+          PY
+
+      - name: Commit updated feed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add gtfs gtfs-trainkos.zip gtfs-trainkos-light.zip
+          git diff --cached --quiet || git commit -m "chore: update GTFS feed $(date +'%Y-%m-%d')"
+          git pull --rebase origin main
+          git push
