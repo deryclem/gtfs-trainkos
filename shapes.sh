@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Adds shapes.txt (map-matched on OpenStreetMap rail with pfaedle) to the feed.
-# Reads gtfs-trainkos-light.zip, writes gtfs-trainkos.zip (same feed plus shapes). Run generate.py first.
-#
-# Usage: ./shapes.sh
-# Env:   PFAEDLE      pfaedle binary (default: pfaedle in PATH, else ../_tools/pfaedle/build/pfaedle)
-#        PFAEDLE_CFG  pfaedle.cfg (default: ../_tools/pfaedle/pfaedle.cfg)
+# gtfs-trainkos-light.zip -> gtfs-trainkos.zip, with shapes from pfaedle + OSM.
+# Override PFAEDLE and PFAEDLE_CFG if pfaedle is not in ../_tools.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -14,7 +10,9 @@ OSM="work/rail.osm.gz"   # cached; delete it to download again
 OUT="gtfs-trainkos.zip"
 
 mkdir -p work
-if [ ! -f "$OSM" ]; then
+# download again if the stops change, the bounding box depends on them
+STOPS_SUM=$(unzip -p gtfs-trainkos-light.zip stops.txt | cksum)
+if [ ! -f "$OSM" ] || [ "$(cat work/stops.cksum 2>/dev/null)" != "$STOPS_SUM" ]; then
 	echo "Building Overpass query..."
 	"$PFAEDLE" -c "$CFG" -m rail --overpass gtfs-trainkos-light.zip > work/rail-query.xml
 	echo "Downloading rail data from Overpass (about a minute)..."
@@ -22,20 +20,21 @@ if [ ! -f "$OSM" ]; then
 	curl -fsS --retry 4 --retry-delay 20 --retry-all-errors -A "gtfs-trainkos/1.0" -H "Accept-Encoding: gzip" \
 		--data @work/rail-query.xml 'https://overpass-api.de/api/interpreter' -o "$OSM.tmp"
 	mv "$OSM.tmp" "$OSM"
+	echo "$STOPS_SUM" > work/stops.cksum
 fi
 
 echo "Running pfaedle..."
+# work on a copy so a failure keeps the previous zip
+FINAL="$OUT"; OUT="work/shapes-tmp.zip"
 cp gtfs-trainkos-light.zip "$OUT"
 "$PFAEDLE" -c "$CFG" -m rail -x "$OSM" --inplace "$OUT"
-# pfaedle can emit consecutive points with identical coordinates and distance
-# (validator warning equal_shape_distance_same_coordinates): drop them.
+# drop repeated shape points (validator: equal_shape_distance_same_coordinates)
 python3 -I - "$OUT" <<'PY'
 import csv, io, sys, zipfile
 path = sys.argv[1]
 with zipfile.ZipFile(path) as z:
     files = {n: z.read(n) for n in z.namelist()}
-# pfaedle rewrites the GTFS files it knows and empties the fares tables: restore
-# them (and any file it dropped) from the light feed.
+# pfaedle empties the fare files and may drop others: restore them
 with zipfile.ZipFile("gtfs-trainkos-light.zip") as z:
     for n in z.namelist():
         if n not in files or n.startswith("fare_"):
@@ -50,10 +49,28 @@ for r in rows[1:]:
     prev[r[i_id]] = key
     out.append(r)
 buf = io.StringIO(); csv.writer(buf, lineterminator="\n").writerows(out)
+
+# pfaedle writes one shape per train, merge identical ones
+points = {}
+for r in out[1:]:
+    points.setdefault(r[i_id], []).append(tuple(v for i, v in enumerate(r) if i not in (i_id, head.index("shape_pt_sequence"))))
+first, alias = {}, {}
+for sid, pts in sorted(points.items()):
+    alias[sid] = first.setdefault(tuple(pts), sid)
+out = [head] + [r for r in out[1:] if alias[r[i_id]] == r[i_id]]
+buf = io.StringIO(); csv.writer(buf, lineterminator="\n").writerows(out)
 files["shapes.txt"] = buf.getvalue().encode("utf-8")
+trips = list(csv.reader(io.StringIO(files["trips.txt"].decode("utf-8"))))
+i_s = trips[0].index("shape_id")
+for r in trips[1:]:
+    r[i_s] = alias[r[i_s]]
+buf = io.StringIO(); csv.writer(buf, lineterminator="\n").writerows(trips)
+files["trips.txt"] = buf.getvalue().encode("utf-8")
+files["licenses.txt"] = files["licenses.txt"].rstrip(b"\n") + b"\nshapes,ODbL-1.0\n"
 with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
     for n, b in files.items():
         z.writestr(n, b)
 print(f"shapes.txt: {len(rows) - 1} -> {len(out) - 1} points")
 PY
+mv "$OUT" "$FINAL"; OUT="$FINAL"
 echo "Wrote $OUT ($(wc -c < "$OUT" | tr -d ' ') bytes)"

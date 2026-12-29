@@ -1,35 +1,42 @@
 #!/usr/bin/env python3
-"""Génère le GTFS de Trainkos (Kosovo) : Prishtinë – Shkup (Skopje) et Prishtinë – Pejë.
+"""Build the Trainkos (Kosovo) GTFS feed from trainkos.com.
 
-Sources (https://www.trainkos.com/sherbimet/transporti-i-udhetareve/orari-i-trenave/) :
-  - Orari-Prishtinë-Shkup-Prishtinë-2026.pdf   (PDF image, horaires transcrits à la main)
-  - Orari-Prishtinë-Pejë-Prishtinë-2026-1.pdf  (idem)
-  - .../cmimet-e-biletave/                      (tarifs en euros, matrices origine-destination)
-La page indique que les trains circulent « të rregullt ditor » (tous les jours).
-Coordonnées des gares : OpenStreetMap contributors (ODbL).
-
-Usage : python3 generate.py   ->  gtfs/*.txt + gtfs-trainkos-light.zip
-        ./shapes.sh           ->  gtfs-trainkos.zip (avec shapes.txt, pfaedle + OSM)
+    python3 generate.py   # gtfs/ and gtfs-trainkos-light.zip
+    ./shapes.sh           # gtfs-trainkos.zip, with shapes
 """
 import csv
+import datetime
+import html
+import json
 import os
+import re
+import time
+import urllib.parse
+import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "gtfs")
+RAW = os.path.join(HERE, "sources_out")
+BASE = "https://www.trainkos.com"
+USER_AGENT = "gtfs-trainkos/2.0"
+FARES_URL = BASE + "/sherbimet/transporti-i-udhtarve#section-15"
+BENEFITS_URL = BASE + "/sherbimet/transporti-i-udhtarve#section-16"
 
-# Prishtinë – Shkup (891/892) : toujours publié sur trainkos.com, mais suspendu
-# depuis les travaux de la ligne 10 (Fushë Kosovë – Hani i Elezit). Le plan d'affaires
-# 2026 de Trainkos parle d'une « ndërprerje e plotë » depuis ~6 ans, sans date de reprise.
-# Même règle que north-macedonia-gtfs : les services suspendus ne sont pas dans le feed.
-# Passer à True quand la ligne rouvre.
-INCLUDE_SHKUP = False
+# Trainkos publishes no validity period
+VALIDITY_DAYS = 90
 
-# Période de validité : fascicule horaire du 14/12/2025 au 12/12/2026
-# (source : EGTRE, Kosovo - Lines with Obscure or Sparse passenger services).
-START, END = "20251214", "20261212"
+PUBLISHER_NAME = "gtfs-trainkos"
+PUBLISHER_URL = "https://github.com/deryclem/gtfs-trainkos"
+CONTACT_EMAIL = "hello@clementdesouche.fr"
 
-# stop_id, nom (albanais, tel qu'imprimé), lat, lon
+# route_id, timetable page, name, English name, color, sort order
+LINES = [
+    ("PEJ", 1, "Prishtinë – Pejë", "Pristina – Peja", "1F2A44", 1),
+    ("IC1", 2, "Prishtinë – Shkup", "Pristina – Skopje", "A52A2A", 2),
+]
+
+# stop_id, name, lat, lon
 STOPS = [
     ("PRI", "Prishtinë",         42.65893, 21.15107),
     ("SHE", "Shkolla Ekonomike", 42.65123, 21.14132),
@@ -38,7 +45,7 @@ STOPS = [
     ("LIP", "Lipjan",            42.52212, 21.12415),
     ("FUS", "Fushlot",           42.48122, 21.14914),
     ("BAB", "Bablak",            42.44652, 21.15467),
-    ("KOD", "Kodrion",           42.41719, 21.13485),
+    ("KOD", "Kodrinë",           42.41719, 21.13485),
     ("FER", "Ferizaj",           42.36874, 21.15363),
     ("GUR", "Gurëz",             42.31150, 21.21190),
     ("KAV", "Kaçanik i Vjetër",  42.30102, 21.22979),
@@ -46,7 +53,7 @@ STOPS = [
     ("KAC", "Kaçanik",           42.23313, 21.25545),
     ("HAN", "Hani i Elezit",     42.14943, 21.29412),
     ("SKP", "Shkup",             41.99105, 21.44569),
-    # Ligne Prishtinë – Pejë (Prishtinë, Shkolla Ekonomike, Fushë Kosovë déjà ci-dessus)
+    # Pejë line
     ("BAR", "Bardh",             42.62999, 21.02327),
     ("MJE", "Mjekaj",            42.67473, 20.96975),
     ("DRI", "Dritan",            42.66781, 20.94315),
@@ -65,10 +72,7 @@ STOPS = [
     ("SEP", "Seperant",          42.65825, 20.38732),
     ("PEJ", "Pejë",              42.66049, 20.30495),
 ]
-# Traductions des noms de gares : uniquement ce qui est attesté par OSM
-# (name:sr / name:sr-Latn), Wikidata (libellés des localités et communes) et
-# liens interlangues Wikipédia (sr-Latn = translittération du sr, confirmée par sh/bs/hr).
-# Pas de source pour les autres gares (haltes et villages).
+# Only names attested by OSM, Wikidata, Wikipedia or trainkos.com
 TRANSLATIONS = {
     "PRI": {"en": "Pristina", "mk": "Приштина", "sr": "Приштина", "sr-Latn": "Priština"},
     "FKO": {"en": "Kosovo Polje", "mk": "Косово Поле", "sr": "Косово Поље", "sr-Latn": "Kosovo Polje"},
@@ -81,76 +85,120 @@ TRANSLATIONS = {
     "SKP": {"en": "Skopje", "mk": "Скопје", "sr": "Скопље", "sr-Latn": "Skoplje"},
 }
 TRANSLATIONS.update({
+    "KLI": {"sr": "Клина", "sr-Latn": "Klina"},
     "PEJ": {"en": "Peja", "mk": "Пеќ", "sr": "Пећ", "sr-Latn": "Peć"},
 })
-ORDER = ["PRI", "SHE", "FKO", "MIR", "LIP", "FUS", "BAB", "KOD", "FER", "GUR",
-         "KAV", "STA", "KAC", "HAN", "SKP"]
 
-T891 = ["07:10", "07:13", "07:22", "07:25", "07:37", "07:43", "07:49", "07:53",
-        "08:02", "08:10", "08:14", "08:19", "08:26", "09:00", "09:52"]
-# 892 : Shkup -> Prishtinë, ordre du PDF
-ORDER_892 = ["SKP", "HAN", "KAC", "STA", "KAV", "GUR", "FER", "KOD", "BAB",
-             "FUS", "LIP", "MIR", "FKO", "SHE", "PRI"]
-T892 = ["16:30", "17:35", "17:51", "17:57", "18:02", "18:05", "18:16", "18:24",
-        "18:30", "18:36", "18:43", "18:55", "19:00", "19:08", "19:10"]
+# Other spellings used on the site
+ALIASES = {"Sh. Ekonomike": "SHE", "Kacanik": "KAC", "Kacanik i vjeter": "KAV", "Kodrion": "KOD"}
+IDS = {name: sid for sid, name, _, _ in STOPS} | ALIASES
 
-assert ORDER_892 == ORDER[::-1]
 
-# Ligne Prishtinë – Pejë : 4201 TL / 761 IC (vers Pejë), 760 IC / 4200 TL (vers Prishtinë)
-ORDER_PEJ = ["PRI", "SHE", "FKO", "BAR", "MJE", "DRI", "DRE", "DAM", "LUG", "GRY",
-             "QAR", "AQA", "UJM", "GTK", "KLI", "SGJ", "BUD", "ARB", "SEP", "PEJ"]
-T4201 = ["07:50", "07:52", "08:04", "08:12", "08:18", "08:24", "08:33", "08:40", "08:44", "08:49",
-         "08:56", "09:01", "09:05", "09:12", "09:19", "09:26", "09:32", "09:38", "09:44", "09:53"]
-T761 = ["16:30", "16:32", "16:41", "16:50", "16:57", "17:03", "17:12", "17:18", "17:23", "17:28",
-        "17:35", "17:41", "17:45", "17:52", "18:00", "18:05", "18:10", "18:16", "18:21", "18:29"]
-T760 = ["05:32", "05:41", "05:46", "05:53", "05:59", "06:05", "06:12", "06:20", "06:23", "06:30",
-        "06:37", "06:40", "06:43", "06:50", "06:58", "07:04", "07:11", "07:23", "07:30", "07:32"]
-T4200 = ["12:10", "12:18", "12:22", "12:29", "12:35", "12:42", "12:49", "12:56", "13:00", "13:07",
-         "13:13", "13:18", "13:22", "13:29", "13:38", "13:44", "13:51", "13:59", "14:08", "14:10"]
+def stop_id(name):
+    name = name.strip()
+    if name not in IDS:
+        raise SystemExit(f"Unknown station : {name!r} (add it to STOPS or ALIASES)")
+    return IDS[name]
 
-# (trip_id, route_id, numéro, catégorie, direction, headsign, ordre des gares, horaires)
-TRIPS = [
-    ("T891",  "IC1", "891",  "IC", 0, "Shkup",     ORDER,            T891),
-    ("T892",  "IC1", "892",  "IC", 1, "Prishtinë", ORDER_892,        T892),
-    ("T4201", "PEJ", "4201", "TL", 0, "Pejë",      ORDER_PEJ,        T4201),
-    ("T761",  "PEJ", "761",  "IC", 0, "Pejë",      ORDER_PEJ,        T761),
-    ("T760",  "PEJ", "760",  "IC", 1, "Prishtinë", ORDER_PEJ[::-1],  T760),
-    ("T4200", "PEJ", "4200", "TL", 1, "Prishtinë", ORDER_PEJ[::-1],  T4200),
-]
-if not INCLUDE_SHKUP:
-    TRIPS = [t for t in TRIPS if t[1] != "IC1"]
-for tid, _, _, _, _, _, seq, times in TRIPS:
-    assert len(seq) == len(times) and times == sorted(times), tid
-    assert len(set(seq)) == len(seq) and set(seq) <= {x[0] for x in STOPS}, tid
 
-# Tarifs en euros (cmimet-e-biletave) : matrices origine-destination, valables
-# dans les deux sens. Une zone par gare tarifée (fares v1).
-FARES_PEJ = {  # (a, b): prix, axe Prishtinë – Pejë
-    ("PEJ", "PRI"): 3.00, ("PEJ", "FKO"): 2.80, ("PEJ", "BAR"): 2.50, ("PEJ", "DRE"): 2.20, ("PEJ", "KLI"): 0.80,
-    ("KLI", "PRI"): 2.20, ("KLI", "FKO"): 1.80, ("KLI", "BAR"): 1.80, ("KLI", "DRE"): 1.20,
-    ("DRE", "PRI"): 1.20, ("DRE", "FKO"): 0.80, ("DRE", "BAR"): 0.60,
-    ("BAR", "PRI"): 0.60, ("BAR", "FKO"): 0.30,
-    ("FKO", "PRI"): 0.30,
-}
-FARES_HAN = {  # axe Prishtinë – Hani i Elezit
-    ("HAN", "PRI"): 2.50, ("HAN", "FKO"): 2.20, ("HAN", "LIP"): 1.80, ("HAN", "FER"): 1.20, ("HAN", "KAC"): 0.60,
-    ("KAC", "PRI"): 2.20, ("KAC", "FKO"): 1.80, ("KAC", "LIP"): 1.50, ("KAC", "FER"): 0.60,
-    ("FER", "PRI"): 1.50, ("FER", "FKO"): 1.20, ("FER", "LIP"): 0.80,
-    ("LIP", "PRI"): 0.80, ("LIP", "FKO"): 0.60,
-    ("FKO", "PRI"): 0.30,
-}
-AXES = {"IC1": {"PRI", "FKO", "LIP", "FER", "KAC", "HAN"},
-        "PEJ": {"PRI", "FKO", "BAR", "DRE", "KLI", "PEJ"}}
-FARES = {}
-for tbl in (FARES_PEJ, FARES_HAN):
-    for (a, b), price in tbl.items():
-        assert FARES.get((a, b), price) == price  # PRI–FKO présent dans les deux
-        FARES[(a, b)] = price
-if not INCLUDE_SHKUP:
-    AXES.pop("IC1")
-    FARES = {k: v for k, v in FARES.items() if set(k) <= AXES["PEJ"]}
-USED_STOPS = {sid for t in TRIPS for sid in t[6]}
-FARE_ZONES = sorted({x for pair in FARES for x in pair})
+def fetch(path, cache_name=None):
+    req = urllib.request.Request(BASE + path, headers={"User-Agent": USER_AGENT})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                text = r.read().decode("utf-8")
+            break
+        except OSError:
+            if attempt == 3:
+                raise
+            time.sleep(5 * (attempt + 1))
+    if cache_name:
+        os.makedirs(RAW, exist_ok=True)
+        with open(os.path.join(RAW, cache_name), "w", encoding="utf-8") as f:
+            f.write(text)
+    return text
+
+
+def clean(fragment):
+    return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
+
+
+def parse_timetable(page):
+    """Return (trips, consecutive station pairs), both empty if the line is out of service."""
+    cards = page.split('class="sched-card"')[1:]
+    if not cards:
+        if "Jasht\u00eb Sh\u00ebrbimit" not in html.unescape(page):
+            raise SystemExit("No timetable and no out-of-service notice: layout changed?")
+        return [], set()
+    if len(cards) != 2:
+        raise SystemExit(f"{len(cards)} timetable cards instead of 2")
+    trips, pairs = [], set()
+    for direction, card in enumerate(cards):
+        calls, order, parsed = {}, [], 0
+        for row in card.split('class="sched-row"')[1:]:
+            sid = stop_id(clean(re.search(r'class="sched-station">(.*?)</span>', row, re.S)[1]))
+            order.append(sid)
+            for hhmm, label in re.findall(r"<b>\s*(\d\d:\d\d)\s*</b>\s*<small>(.*?)</small>", row, re.S):
+                num, cat = (x.strip() for x in clean(label).split("\u00b7"))
+                calls.setdefault((num, cat), []).append((sid, hhmm))
+                parsed += 1
+        chips = len(re.findall(r'class="sched-chip\b', card))
+        if not parsed or parsed != chips:
+            raise SystemExit(f"{parsed} times parsed out of {chips}")
+        pairs |= set(zip(order, order[1:]))
+        for (num, cat), seq in calls.items():
+            times = [t for _, t in seq]
+            if len(seq) < 2 or times != sorted(times) or len({s for s, _ in seq}) != len(seq):
+                raise SystemExit(f"Inconsistent train {num}: {seq}")
+            trips.append((direction, num, cat, seq))
+    return trips, pairs
+
+
+def check_with_api(trips, pairs):
+    """The search API must return the same trains and times for every station pair."""
+    api_ids = {stop_id(s["name"]): s["id"] for s in json.loads(fetch("/Timetable/Stations", "stations.json"))}
+    for a, b in sorted(pairs):
+        time.sleep(0.3)
+        q = urllib.parse.urlencode({"fromStationId": api_ids[a], "toStationId": api_ids[b], "date": ""})
+        api = {x["train"].split("/")[0].strip(): (x["from"], x["to"])
+               for x in json.loads(fetch("/Timetable/Search?" + q))["results"]
+               if not x["isOutOfService"] and x["stops"] == 0}
+        page = {num: (dep[1], arr[1]) for _, num, _, seq in trips
+                for dep, arr in zip(seq, seq[1:]) if (dep[0], arr[0]) == (a, b)}
+        if api != page:
+            raise SystemExit(f"{a}-{b}: pages {page}, API {api}")
+
+
+def parse_fares(page):
+    """Return {(stop_a, stop_b): price} from the fare tables."""
+    section = page.split('id="section-15"', 1)[1].split('id="section-16"', 1)[0]
+    tables = re.findall(r"<table.*?</table>", section, re.S)
+    if len(tables) != 2:
+        raise SystemExit(f"{len(tables)} fare tables instead of 2")
+    fares = {}
+    for table in tables:
+        cols = [stop_id(clean(c)) for c in re.findall(r"<th\b[^>]*>(.*?)</th>", table, re.S)[1:]]
+        rows = 0
+        for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S):
+            cells = [clean(c) for c in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S)]
+            if not cells:
+                continue
+            origin = stop_id(cells[0])
+            rows += 1
+            if len(cells) != len(cols) + 1:
+                raise SystemExit(f"Fare table: incomplete row {origin}")
+            for dest, cell in zip(cols, cells[1:]):
+                if cell == "\u2014":
+                    continue
+                m = re.fullmatch(r"(\d+[.,]\d\d)\s*\u20ac", cell)
+                if not m:
+                    raise SystemExit(f"Unreadable fare {origin}-{dest} : {cell!r}")
+                price = float(m[1].replace(",", "."))
+                if fares.setdefault((origin, dest), price) != price:
+                    raise SystemExit(f"Two prices for {origin}-{dest}")
+        if rows != len(cols):
+            raise SystemExit(f"Fare table: {rows} rows for {len(cols)} columns")
+    return fares
 
 
 def write(name, header, rows):
@@ -162,73 +210,87 @@ def write(name, header, rows):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    today = datetime.date.today()
+    start = today.strftime("%Y%m%d")
+    end = (today + datetime.timedelta(days=VALIDITY_DAYS - 1)).strftime("%Y%m%d")
+
+    trips, pairs, axes = [], set(), {}  # axes: route_id -> served stops
+    for route_id, page_id, *_ in LINES:
+        found, found_pairs = parse_timetable(fetch(f"/orari/detajet/{page_id}", f"timetable-{page_id}.html"))
+        pairs |= found_pairs
+        if not found:
+            print(f"{route_id}: no timetable published (line suspended), skipped")
+            continue
+        for direction, num, cat, seq in found:
+            trips.append((f"T{num}", route_id, num, cat, direction, seq))
+            axes.setdefault(route_id, set()).update(s for s, _ in seq)
+    if not trips:
+        raise SystemExit("No trains found")
+    if "PEJ" not in axes or len({t[0] for t in trips}) != len(trips):
+        raise SystemExit("Pejë line missing or duplicate train numbers")
+    check_with_api([(t[4], t[2], t[3], t[5]) for t in trips], pairs)
+
+    names = {s[0]: s[1] for s in STOPS}
+    used = {s for t in trips for s, _ in t[5]}
+    all_fares = parse_fares(fetch("/sherbimet/transporti-i-udhtarve", "passengers.html"))
+    fares = {k: v for k, v in all_fares.items() if any(set(k) <= a for a in axes.values())}
+    zones = sorted({x for pair in fares for x in pair})
 
     write("agency.txt",
           ["agency_id", "agency_name", "agency_url", "agency_timezone",
            "agency_lang", "agency_phone", "agency_fare_url", "agency_email"],
           [["TRAINKOS", "Trainkos Sh.A.", "https://www.trainkos.com",
             "Europe/Belgrade", "sq", "+383 38 606 839",
-            "https://www.trainkos.com/sherbimet/transporti-i-udhetareve/cmimet-e-biletave/",
+            FARES_URL,
             "marketing@trainkos.com"]])
 
     write("stops.txt", ["stop_id", "stop_name", "stop_lat", "stop_lon", "zone_id"],
-          [[s[0], s[1], f"{s[2]:.5f}", f"{s[3]:.5f}", s[0] if s[0] in FARE_ZONES else ""]
-           for s in STOPS if s[0] in USED_STOPS])
+          [[s[0], s[1], f"{s[2]:.5f}", f"{s[3]:.5f}", s[0] if s[0] in zones else ""]
+           for s in STOPS if s[0] in used])
 
-    timetable_url = "https://www.trainkos.com/sherbimet/transporti-i-udhetareve/orari-i-trenave/"
-    routes = [["IC1", "TRAINKOS", "IC", "Prishtinë – Shkup", 2, "A52A2A", "FFFFFF",
-               "Prishtinë – Fushë Kosovë – Lipjan – Ferizaj – Kaçanik – Hani i Elezit – Shkup", timetable_url, 2],
-              ["PEJ", "TRAINKOS", "Pejë", "Prishtinë – Pejë", 2, "1F2A44", "FFFFFF",
-               "Prishtinë – Fushë Kosovë – Drenas – Klinë – Pejë", timetable_url, 1]]
     write("routes.txt",
           ["route_id", "agency_id", "route_short_name", "route_long_name",
-           "route_type", "route_color", "route_text_color", "route_desc",
-           "route_url", "route_sort_order"],
-          [r for r in routes if INCLUDE_SHKUP or r[0] != "IC1"])
+           "route_type", "route_color", "route_text_color", "route_url", "route_sort_order"],
+          [[r, "TRAINKOS", "", long, 2, color, "FFFFFF", f"{BASE}/orari/detajet/{page}", order]
+           for r, page, long, _, color, order in LINES if r in axes])
 
     write("calendar.txt",
           ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday",
            "saturday", "sunday", "start_date", "end_date"],
-          [["daily", 1, 1, 1, 1, 1, 1, 1, START, END]])
+          [["daily", 1, 1, 1, 1, 1, 1, 1, start, end]])
 
     write("trips.txt",
-          ["route_id", "service_id", "trip_id", "trip_headsign",
-           "trip_short_name", "direction_id"],
-          [[r, "daily", tid, hs, f"{cat} {num}", d]
-           for tid, r, num, cat, d, hs, _, _ in TRIPS])
+          ["route_id", "service_id", "trip_id", "trip_headsign", "trip_short_name", "direction_id"],
+          [[r, "daily", tid, names[seq[-1][0]], f"{cat} {num}", d]
+           for tid, r, num, cat, d, seq in trips])
 
-    rows = []
-    for tid, _, _, _, _, _, seq, times in TRIPS:
-        for i, (sid, t) in enumerate(zip(seq, times), 1):
-            rows.append([tid, t + ":00", t + ":00", sid, i, 0, 0, 1])
     write("stop_times.txt",
           ["trip_id", "arrival_time", "departure_time", "stop_id",
-           "stop_sequence", "pickup_type", "drop_off_type", "timepoint"], rows)
+           "stop_sequence", "pickup_type", "drop_off_type", "timepoint"],
+          [[t[0], hhmm + ":00", hhmm + ":00", sid, i, 0, 0, 1]
+           for t in trips for i, (sid, hhmm) in enumerate(t[5], 1)])
 
-    # Fares v1 : fare_attributes + fare_rules (origin/destination par zone)
+    # Fares v1
     fare_id = lambda a, b: f"{a}-{b}"
     write("fare_attributes.txt",
           ["fare_id", "price", "currency_type", "payment_method", "transfers", "agency_id"],
-          # payment_method : non précisé par Trainkos (hypothèse : 0 = à bord)
+          # payment_method not stated by Trainkos, 0 = on board
           [[fare_id(a, b), f"{p:.2f}", "EUR", 0, 0, "TRAINKOS"]
-           for (a, b), p in sorted(FARES.items())])
+           for (a, b), p in sorted(fares.items())])
     write("fare_rules.txt", ["fare_id", "route_id", "origin_id", "destination_id"],
           [[fare_id(a, b), r, o, d]
-           for (a, b) in sorted(FARES) for r in AXES
+           for (a, b) in sorted(fares) for r in axes
            for (o, d) in ((a, b), (b, a))
-           if {a, b} <= AXES[r]])
+           if {a, b} <= axes[r]])
 
-    # --- Fares v2 (en plus de v1) : un prix par couple de gares et par catégorie
-    # de voyageur. Réductions : https://www.trainkos.com/sherbimet/transporti-i-udhetareve/beneficionet/
-    names = {x[0]: x[1] for x in STOPS}
-    ben_url = "https://www.trainkos.com/sherbimet/transporti-i-udhetareve/beneficionet/"
-    # (id, nom, coefficient, défaut ?, url d'éligibilité)
+    # Fares v2
+    # (id, name, price factor, is default, eligibility url)
     CATS = [("ADULT", "Udhëtar i rritur", 1.00, 1, ""),
-            ("JOURNALIST_20", "Gazetar në vizitë zyrtare (zbritje 20%)", 0.80, 0, ben_url),
-            ("DISCOUNT_50", "Nxënës, student, i moshuar mbi 65 vjeç, person me aftësi të kufizuara (zbritje 50%)", 0.50, 0, ben_url),
-            ("FREE", "Udhëtim pa pagesë (veteranë të UÇK-së, familjarë të dëshmorëve, FSK, fëmijë nën 4 vjeç, punëtorë të Trainkos)", 0.00, 0, ben_url)]
-    write("areas.txt", ["area_id", "area_name"], [[z, names[z]] for z in FARE_ZONES])
-    write("stop_areas.txt", ["area_id", "stop_id"], [[z, z] for z in FARE_ZONES])
+            ("JOURNALIST_20", "Gazetar në vizitë zyrtare me kartelë të organizatës së gazetarëve të Kosovës (zbritje 20%)", 0.80, 0, BENEFITS_URL),
+            ("DISCOUNT_50", "Nxënës, mbi 65 vjeç; me kartelë Trainkos: studentë, të verbër, para- dhe tetraplegjikë (dhe përcjellësit), ish të dënuar dhe të përndjekur politikë (zbritje 50%)", 0.50, 0, BENEFITS_URL),
+            ("FREE", "Pa pagesë: veteranë dhe invalidë të luftës së UÇK-së, familjarë të dëshmorëve, pjesëtarë të FSK-së, fëmijë nën 4 vjeç pa ulëse të veçantë, punëtorë të Trainkos për në punë", 0.00, 0, BENEFITS_URL)]
+    write("areas.txt", ["area_id", "area_name"], [[z, names[z]] for z in zones])
+    write("stop_areas.txt", ["area_id", "stop_id"], [[z, z] for z in zones])
     write("fare_media.txt", ["fare_media_id", "fare_media_name", "fare_media_type"],
           [["paper", "Biletë (në stacion ose në tren)", 1]])
     write("rider_categories.txt",
@@ -238,27 +300,20 @@ def main():
           ["fare_product_id", "fare_product_name", "rider_category_id", "fare_media_id", "amount", "currency"],
           [[fare_id(a, b), f"{names[a]} – {names[b]}", c[0], "paper",
             f"{int(price * c[2] * 100 + 0.5) / 100:.2f}", "EUR"]
-           for (a, b), price in sorted(FARES.items()) for c in CATS])
+           for (a, b), price in sorted(fares.items()) for c in CATS])
     write("fare_leg_rules.txt", ["leg_group_id", "from_area_id", "to_area_id", "fare_product_id"],
           [[fare_id(a, b), o, d, fare_id(a, b)]
-           for (a, b) in sorted(FARES) for (o, d) in ((a, b), (b, a))])
+           for (a, b) in sorted(fares) for (o, d) in ((a, b), (b, a))])
 
     tr = []
     for sid, langs in TRANSLATIONS.items():
-        if sid not in USED_STOPS:
-            continue
-        for lang, name in langs.items():
-            tr.append(["stops", "stop_name", lang, name, sid, "", ""])
-    tr += [["routes", "route_long_name", "en", "Pristina – Peja", "PEJ", "", ""]]
-    if INCLUDE_SHKUP:
-        tr += [["routes", "route_long_name", "en", "Pristina – Skopje", "IC1", "", ""]]
-    for tid, _, _, _, _, hs, _, _ in TRIPS:
-        en = {"Shkup": "Skopje", "Prishtinë": "Pristina", "Pejë": "Peja"}[hs]
-        tr.append(["trips", "trip_headsign", "en", en, tid, "", ""])
-        stop = {"Shkup": "SKP", "Prishtinë": "PRI", "Pejë": "PEJ"}[hs]
-        for lang, name in TRANSLATIONS.get(stop, {}).items():
-            if lang != "en":
-                tr.append(["trips", "trip_headsign", lang, name, tid, "", ""])
+        if sid in used:
+            tr += [["stops", "stop_name", lang, name, sid, "", ""] for lang, name in langs.items()]
+    tr += [["routes", "route_long_name", "en", en, r, "", ""]
+           for r, _, _, en, *_ in LINES if r in axes]
+    for tid, _, _, _, _, seq in trips:
+        tr += [["trips", "trip_headsign", lang, name, tid, "", ""]
+               for lang, name in TRANSLATIONS.get(seq[-1][0], {}).items()]
     write("translations.txt",
           ["table_name", "field_name", "language", "translation", "record_id",
            "record_sub_id", "field_value"], tr)
@@ -271,19 +326,22 @@ def main():
            ["attr_osm", "", "OpenStreetMap contributors", 1, 0, 0,
             "https://www.openstreetmap.org/copyright"]])
 
+    write("licenses.txt", ["licensed_table_name", "license_spdx_id"],
+          [["", "CC0-1.0"], ["stops", "ODbL-1.0"], ["translations", "ODbL-1.0"]])
+
     write("feed_info.txt",
           ["feed_publisher_name", "feed_publisher_url", "feed_lang",
            "default_lang", "feed_start_date", "feed_end_date", "feed_version",
-           "feed_contact_email"],
-          [["Community (based on trainkos.com public timetable)",
-            "https://www.trainkos.com", "sq", "sq", START, END, "20261107", "marketing@trainkos.com"]])
+           "feed_contact_email", "feed_contact_url"],
+          [[PUBLISHER_NAME, PUBLISHER_URL, "sq", "sq", start, end, start,
+            CONTACT_EMAIL, PUBLISHER_URL + "/issues"]])
 
-    zpath = os.path.join(HERE, "gtfs-trainkos-light.zip")  # sans shapes ; shapes.sh produit gtfs-trainkos.zip
+    zpath = os.path.join(HERE, "gtfs-trainkos-light.zip")
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
         for fn in sorted(os.listdir(OUT)):
             if fn.endswith(".txt"):
                 z.write(os.path.join(OUT, fn), fn)
-    print("OK ->", zpath)
+    print(f"OK : {len(trips)} trains, {len(used)} stops, {len(fares)} fares, {start}-{end} -> {zpath}")
 
 
 if __name__ == "__main__":

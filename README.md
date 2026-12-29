@@ -1,63 +1,51 @@
 # gtfs-trainkos
 
-[![Timetable Validity](https://img.shields.io/badge/Timetable-14.12.2025%20--%2012.12.2026-blue)](https://www.trainkos.com/sherbimet/transporti-i-udhetareve/orari-i-trenave/)
-[![License: CC0-1.0](https://img.shields.io/badge/License-CC0_1.0-lightgrey.svg)](https://creativecommons.org/publicdomain/zero/1.0/)
+Unofficial [GTFS](https://gtfs.org) schedule feed for Trainkos Sh.A., the passenger railway operator of Kosovo.
 
-Unofficial community [GTFS](https://gtfs.org) schedule feed for **Trainkos Sh.A.** (Hekurudhat e Kosovës), the passenger railway operator of Kosovo.
+[Download `gtfs-trainkos.zip`](./gtfs-trainkos.zip)
 
-📦 **[Download latest GTFS package (`gtfs-trainkos.zip`)](./gtfs-trainkos.zip)**
+## Content
 
----
+| Route | Trains |
+|---|---|
+| Prishtinë – Pejë | 4201, 761 (to Pejë), 760, 4200 (to Prishtinë) |
+| Prishtinë – Fushë Kosovë | 4401, 4402 (short workings, same route in the feed) |
 
-## 🚆 Network & Active Services
+Prishtinë – Shkup (Skopje), trains 891/892, is shown as out of service on [trainkos.com](https://www.trainkos.com/orari/detajet/2) and is not in the feed. The generator reads that page on every run and includes the line again if times are published there, under route `IC1`.
 
-**Validity**: 14 December 2025 - 12 December 2026 · **1 route** · **4 trains/day** · **20 stops**
+- **Stops**: coordinates from OpenStreetMap, Albanian names. English, Macedonian and Serbian names for some stations, where OSM, Wikidata or Wikipedia attest them.
+- **Fares**: the published EUR prices between Prishtinë, Fushë Kosovë, Bardh, Drenas, Klinë and Pejë, in both GTFS-Fares v1 and v2. Other stops have no published fare. Reduced fares are computed from the percentages on the benefits page.
+- **Shapes**: matched on OpenStreetMap rail with [pfaedle](https://github.com/ad-freiburg/pfaedle).
+- **Timezone**: `Europe/Belgrade` (same offset as Kosovo; `Europe/Pristina` is not an IANA identifier).
 
-| Route | Trains | Frequency |
-|---|---|---|
-| **Prishtinë ↔ Pejë** | 4201 TL, 761 IC (to Pejë) · 760 IC, 4200 TL (to Prishtinë) | Daily (2 round trips), all stops served |
-
-Trainkos states that its trains run daily ("operon me këta trena të rregullt ditor").
-
-> **Suspended services (not included in feed):**
-> - **Prishtinë ↔ Shkup (Skopje), trains 891/892**: the timetable is still published on trainkos.com, but the service is suspended while Route 10 (Fushë Kosovë – Hani i Elezit) is being rehabilitated by INFRAKOS. Trainkos' 2026 business plan describes the line as interrupted for about six years, and no reopening date has been announced (Trainkos' own [notice](https://www.threads.com/@trainkos/post/DEPHY9OgCdY) states the train is "jashtë operimit" because of INFRAKOS' line rehabilitation) (the rehabilitation was last reported as slipping to 2027). The data is kept in `generate.py`; set `INCLUDE_SHKUP = True` to put it back when the line reopens.
-> - Trainkos reportedly added an extra pair Prishtinë (dep. 14:30) → Fushë Kosovë and Fushë Kosovë (dep. 16:00) → Prishtinë on 14 August 2026. It is not in the published timetable and arrival times are unknown, so it is not included.
-
----
-
-## 📦 GTFS Features & Specifications
-
-- **Stations (`stops.txt`)**: 20 stops, coordinates from OpenStreetMap, names as printed by Trainkos (Albanian).
-- **Fares**: official fares in EUR for the 6 stations Trainkos prices on the Pejë axis (15 origin-destination pairs, valid both ways); other stops have no published fare. Published twice: GTFS-Fares **v1** (`fare_attributes.txt`, `fare_rules.txt`) for older consumers, and **v2** (`areas`, `stop_areas`, `fare_media`, `rider_categories`, `fare_products`, `fare_leg_rules`) with the concession categories of Trainkos' [benefits page](https://www.trainkos.com/sherbimet/transporti-i-udhetareve/beneficionet/): adult, journalist (-20 %), pupils / students / over-65s / disabled riders (-50 %), and free travel. Concession amounts are computed from the published percentages and rounded to the cent. Tickets are sold at stations and on board; v1 `payment_method` is set to 0. The 20 % return-ticket (within 24 h) discount is not modelled (its exact calculation is not specified).
-- **Multilingual (`translations.txt`)**: English, Macedonian, Serbian (Cyrillic and Latin) names where attested by OSM, Wikidata or Wikipedia (Prishtinë, Fushë Kosovë and Pejë only). The other stops are small halts and villages with no reliable source and stay Albanian-only.
-- **Geographic shapes (`shapes.txt`)**: 2 railway alignments (one per direction, about 88.4 km, 1,764 points) map-matched on OpenStreetMap rail with [pfaedle](https://github.com/ad-freiburg/pfaedle), with cumulative distance (`shape_dist_traveled`).
-- Timezone is `Europe/Belgrade` (same offset as Kosovo; `Europe/Pristina` is not an IANA identifier).
-
-## 🛠 Rebuilding
+## Rebuilding
 
 ```sh
-python3 generate.py   # writes gtfs/*.txt and gtfs-trainkos-light.zip (standard library only)
-./shapes.sh           # adds shapes.txt with pfaedle + OSM -> gtfs-trainkos.zip
+python3 generate.py   # reads trainkos.com, writes gtfs/ and gtfs-trainkos-light.zip
+./shapes.sh           # adds shapes.txt, writes gtfs-trainkos.zip
 ```
 
-`shapes.sh` needs [pfaedle](https://github.com/ad-freiburg/pfaedle) (in `PATH`, or built in `../_tools/pfaedle`). It downloads the rail network from Overpass once (cached in `work/`).
+`generate.py` uses the Python standard library only. It stops with an error, without updating the feed, if a station name is unknown, if a page is only partly readable, or if the timetable pages and the site's search API disagree. This applies to both lines. Downloaded pages are kept in `sources_out/`.
 
-Validate with the [MobilityData GTFS Validator](https://github.com/MobilityData/gtfs-validator) (v8.0.1: 0 errors, 0 warnings).
+`shapes.sh` needs pfaedle (in `PATH`, or built in `../_tools/pfaedle`). It downloads the rail network from Overpass once and caches it in `work/`.
 
-Timetables are transcribed by hand from the image-only PDFs published by Trainkos (kept locally in `sources_out/`, not committed).
+A [GitHub Action](.github/workflows/generate.yml) runs both steps every Monday, checks the result with the [MobilityData GTFS Validator](https://github.com/MobilityData/gtfs-validator) and commits the feed. If a step fails or the validator reports an error, the previous feed stays in place.
 
----
+## Known limitations
 
-## 📚 Sources & Attribution
+- Trainkos publishes no validity period. The calendar covers 90 days from the generation date, every day, so an old copy of the feed expires.
+- The site notes that times may differ on weekends and holidays without saying how. The feed uses the same times every day.
+- Cancellations and strikes are not reflected.
+- Arrival and departure times are identical, since only one time per stop is published.
+- The 20 % return-ticket discount, monthly tickets, dog tickets and surcharges are not modelled.
 
-- **Timetables & fares**: [Trainkos Sh.A.](https://www.trainkos.com/sherbimet/transporti-i-udhetareve/orari-i-trenave/) ([fares](https://www.trainkos.com/sherbimet/transporti-i-udhetareve/cmimet-e-biletave/)). The site is Albanian-only; the `en`/`sr` versions only show "available in Albanian".
-- **Validity period & service status**: [EGTRE, Kosovo - General Information](https://www.egtre.info/wiki/Kosovo_-_General_Information) and Trainkos Business Plan 2026
-- **Coordinates**: [OpenStreetMap](https://www.openstreetmap.org) contributors (ODbL)
-- **Translations**: OpenStreetMap, [Wikidata](https://www.wikidata.org), [Wikipedia](https://www.wikipedia.org)
+## Sources
 
----
+- Timetables: [trainkos.com](https://www.trainkos.com/orari/detajet/1)
+- Fares and benefits: [passenger transport page](https://www.trainkos.com/sherbimet/transporti-i-udhtarve)
+- Coordinates and shapes: [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL
+- Translations: OpenStreetMap, [Wikidata](https://www.wikidata.org), [Wikipedia](https://www.wikipedia.org)
 
-## 📄 License
+## License
 
-- GTFS Feed Data: [Creative Commons Zero (CC0 1.0 Universal)](https://creativecommons.org/publicdomain/zero/1.0/)
-- Station coordinates: [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under [ODbL](https://opendatacommons.org/licenses/odbl/)
+Feed data is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Station coordinates and shapes come from OpenStreetMap and are under [ODbL](https://opendatacommons.org/licenses/odbl/).

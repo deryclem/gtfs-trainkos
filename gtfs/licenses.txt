@@ -1,0 +1,4 @@
+licensed_table_name,license_spdx_id
+,CC0-1.0
+stops,ODbL-1.0
+translations,ODbL-1.0
