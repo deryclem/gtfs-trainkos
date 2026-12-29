@@ -34,10 +34,10 @@ import csv, io, sys, zipfile
 path = sys.argv[1]
 with zipfile.ZipFile(path) as z:
     files = {n: z.read(n) for n in z.namelist()}
-# pfaedle empties the fare files and may drop others: restore them
+# pfaedle empties the fare files and drops extra files and columns: restore
 with zipfile.ZipFile("gtfs-trainkos-light.zip") as z:
     for n in z.namelist():
-        if n not in files or n.startswith("fare_"):
+        if n not in files or n.startswith("fare_") or n == "stops.txt":
             files[n] = z.read(n)
 rows = list(csv.reader(io.StringIO(files["shapes.txt"].decode("utf-8"))))
 head, out, prev = rows[0], [rows[0]], {}

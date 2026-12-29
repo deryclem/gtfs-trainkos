@@ -14,6 +14,7 @@ Unofficial [GTFS](https://gtfs.org) schedule feed for Trainkos Sh.A., the passen
 Prishtinë – Shkup (Skopje), trains 891/892, is shown as out of service on [trainkos.com](https://www.trainkos.com/orari/detajet/2) and is not in the feed. The generator reads that page on every run and includes the line again if times are published there, under route `IC1`.
 
 - **Stops**: coordinates from OpenStreetMap, Albanian names. English, Macedonian and Serbian names for some stations, where OSM, Wikidata or Wikipedia attest them.
+- **UIC codes**: `uic_code` in `stops.txt` (not part of GTFS), from the [Serbian station directory](https://web.archive.org/web/20220121003345id_/https://www.srbcargo.rs/wp-content/uploads/2022/01/Tarifa-Deo-3-Imenik-zeleznickih-stanica-Srbije-13.01.2022..pdf). Empty for Shkolla Ekonomike, Qarrat and Aqarevë, where none was found.
 - **Fares**: the published EUR prices between Prishtinë, Fushë Kosovë, Bardh, Drenas, Klinë and Pejë, in both GTFS-Fares v1 and v2. Other stops have no published fare. Reduced fares are computed from the percentages on the benefits page.
 - **Shapes**: matched on OpenStreetMap rail with [pfaedle](https://github.com/ad-freiburg/pfaedle).
 - **Timezone**: `Europe/Belgrade` (same offset as Kosovo; `Europe/Pristina` is not an IANA identifier).

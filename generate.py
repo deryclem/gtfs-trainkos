@@ -72,6 +72,17 @@ STOPS = [
     ("SEP", "Seperant",          42.65825, 20.38732),
     ("PEJ", "Pejë",              42.66049, 20.30495),
 ]
+# From the Serbian station directory (72 = RS), MK tariff list for Skopje.
+# None published for SHE, QAR, AQA; MIR only has a code for the freight yard.
+UIC = {
+    "PRI": "7211207", "FKO": "7211550", "LIP": "7211503", "FUS": "7211504", "BAB": "7211505",
+    "KOD": "7211506", "FER": "7211507", "GUR": "7211508", "KAV": "7211513", "STA": "7211509",
+    "KAC": "7211510", "HAN": "7211511", "SKP": "6561101",
+    "BAR": "7211301", "MJE": "7211302", "DRI": "7211303", "DRE": "7211304", "DAM": "7211316",
+    "LUG": "7211305", "GRY": "7211315", "UJM": "7211307", "GTK": "7211308", "KLI": "7211309",
+    "SGJ": "7211310", "BUD": "7211311", "ARB": "7211312", "SEP": "7211313", "PEJ": "7211314",
+}
+
 # Only names attested by OSM, Wikidata, Wikipedia or trainkos.com
 TRANSLATIONS = {
     "PRI": {"en": "Pristina", "mk": "Приштина", "sr": "Приштина", "sr-Latn": "Priština"},
@@ -244,8 +255,8 @@ def main():
             FARES_URL,
             "marketing@trainkos.com"]])
 
-    write("stops.txt", ["stop_id", "stop_name", "stop_lat", "stop_lon", "zone_id"],
-          [[s[0], s[1], f"{s[2]:.5f}", f"{s[3]:.5f}", s[0] if s[0] in zones else ""]
+    write("stops.txt", ["stop_id", "stop_name", "stop_lat", "stop_lon", "zone_id", "uic_code"],
+          [[s[0], s[1], f"{s[2]:.5f}", f"{s[3]:.5f}", s[0] if s[0] in zones else "", UIC.get(s[0], "")]
            for s in STOPS if s[0] in used])
 
     write("routes.txt",
